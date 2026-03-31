@@ -1,0 +1,164 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Melody Generator Demo</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 12px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    input, select, button { padding: 8px; margin: 6px 0; width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    pre { background: #f6f6f6; padding: 10px; border-radius: 8px; overflow-x: auto; }
+    .links a { margin-right: 12px; }
+  </style>
+</head>
+<body>
+  <h2>AI Melody Generator</h2>
+  <div class="card">
+    <div class="grid">
+      <div style="grid-column: span 2;">
+        <label>Music Genre (Loại Nhạc)</label>
+        <select id="genre" style="font-size: 1.2em; padding: 12px;">
+          <option value="">(None - Free Mix)</option>
+          <option value="pop">Pop (Happy, C Major, Balanced)</option>
+          <option value="jazz">Jazz (Calm, Free Scale, High Creativity)</option>
+          <option value="classical">Classical (Sad, A Minor, Low Randomness)</option>
+          <option value="edm">EDM (Happy, E Minor, Fast)</option>
+          <option value="lofi">Lofi (Calm, Pentatonic, Relaxed)</option>
+        </select>
+        <p style="font-size: 0.9em; color: #666; margin-top: 4px;">Choosing a genre will automatically set the best Scale, Mood, and Temperature for you.</p>
+      </div>
+      
+      <div>
+        <label>Generate length</label>
+        <input id="len" type="number" value="64" min="8" max="256" />
+      </div>
+      
+      <div>
+        <label>Batch size</label>
+        <input id="batchSize" type="number" value="5" min="1" max="20" />
+      </div>
+    </div>
+
+    <details style="margin: 20px 0; border: 1px solid #ccc; padding: 10px; border-radius: 6px;">
+      <summary style="cursor: pointer; font-weight: bold; padding: 5px;">Advanced Settings (Tuỳ chỉnh Thêm)</summary>
+      <div class="grid" style="margin-top: 15px;">
+        <div>
+          <label>Force Mood (Overrides Genre)</label>
+          <select id="mood">
+            <option value="">(None)</option>
+            <option value="happy">Happy</option>
+            <option value="sad">Sad</option>
+            <option value="calm">Calm</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Force Scale (Overrides Genre)</label>
+          <select id="scale">
+            <option value="">(None - Free play)</option>
+            <option value="C_major">C Major</option>
+            <option value="A_minor">A Minor</option>
+            <option value="G_major">G Major</option>
+            <option value="E_minor">E Minor</option>
+            <option value="F_major">F Major</option>
+            <option value="D_minor">D Minor</option>
+            <option value="Pentatonic">C Pentatonic Major</option>
+            <option value="A_pentatonic_minor">A Pentatonic Minor</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Seed notes (MIDI pitches)</label>
+          <input id="seed" placeholder="60,62,64,65,67" />
+        </div>
+
+        <div>
+          <label>Temperature</label>
+          <input id="temp" type="number" value="1.0" step="0.1" min="0.2" max="2.0" />
+        </div>
+
+        <div>
+          <label>Min valid notes</label>
+          <input id="minNotes" type="number" value="16" min="8" max="512" />
+        </div>
+
+        <div>
+          <label>Top K (0 = off)</label>
+          <input id="topK" type="number" value="12" min="0" max="128" />
+        </div>
+
+        <div>
+          <label>Max same-note run</label>
+          <input id="maxRun" type="number" value="4" min="1" max="16" />
+        </div>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button onclick="generateSingle()">Generate Single</button>
+      <button onclick="generateBatch()">Generate Batch</button>
+    </div>
+
+    <div class="links">
+      <a href="/download/latest" target="_blank">Download latest MIDI</a>
+      <a href="/download/latest/wav" target="_blank">Download latest WAV</a>
+      <a href="/download/latest/mp3" target="_blank">Download latest MP3</a>
+    </div>
+
+    <h4>Result</h4>
+    <pre id="result">Result will appear here...</pre>
+  </div>
+
+  <script>
+    function collectPayload() {
+      const genre = document.getElementById('genre').value || null;
+      const mood = document.getElementById('mood').value || null;
+      const scale = document.getElementById('scale').value || null;
+      const seedRaw = document.getElementById('seed').value.trim();
+      const seedNotes = seedRaw
+        ? seedRaw.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !Number.isNaN(n))
+        : null;
+
+      return {
+        genre,
+        mood,
+        scale,
+        seed_notes: seedNotes,
+        generate_len: parseInt(document.getElementById('len').value, 10),
+        temperature: parseFloat(document.getElementById('temp').value),
+        min_valid_notes: parseInt(document.getElementById('minNotes').value, 10),
+        top_k: parseInt(document.getElementById('topK').value, 10),
+        max_same_note_run: parseInt(document.getElementById('maxRun').value, 10)
+      };
+    }
+
+    async function generateSingle() {
+      const payload = collectPayload();
+      const res = await fetch('/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById('result').textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function generateBatch() {
+      const payload = collectPayload();
+      payload.batch_size = parseInt(document.getElementById('batchSize').value, 10);
+
+      const res = await fetch('/generate_batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById('result').textContent = JSON.stringify(data, null, 2);
+    }
+  </script>
+</body>
+</html>
